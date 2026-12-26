@@ -7,6 +7,7 @@ import {gunzipSync} from 'zlib';
 
 import {MAX_ARROW_FILES, ARROW_PATH, UNCOMPRESSED_ARROW_FILES} from '../common/config';
 import {ALL_LAYER_NAMES, Layer, shouldProduceOutput} from '../common/layers';
+import {outputPath} from './sanitise';
 
 type ArrowTableType = Table<any>;
 
@@ -97,9 +98,15 @@ export function searchArrowFile(fileName: string, h3SplitLong: [number, number],
         return;
     }
 
+    const filePath = outputPath(fileName);
+    if (!filePath) {
+        resolve();
+        return;
+    }
+
     // Otherwise we need to read it - cache the table itself
     // Read file, decompress if needed
-    readFile(ARROW_PATH + fileName, null, (err, arrowFileContents) => {
+    readFile(filePath, null, (err, arrowFileContents) => {
         if (err) {
             console.log(err);
             resolve();
@@ -113,7 +120,7 @@ export function searchArrowFile(fileName: string, h3SplitLong: [number, number],
             cache.set(fileName, table);
             searchTableForH3(fileName, table, h3SplitLong, resolve);
         } catch (e) {
-            console.log(fileName, 'invalid arrow table', e);
+            console.log('invalid arrow table', fileName, e);
             resolve();
         }
     });
@@ -128,8 +135,14 @@ function dateToNum(dateStr: string): number {
 
 // Scan directory for files
 export async function searchMatchingArrowFiles(station: string, dateStart: string, dateEnd: string, h3SplitLong: [number, number], oldest: Date | undefined, combine: (row: RowResult, date: string, layer: string) => void, layers?: string[]) {
-    const effectiveLayers = (layers?.length ? layers : ['combined']).filter((l) => ALL_LAYER_NAMES.has(l));
+    // Names are taken from the known layers, not from the request, so nothing
+    // a caller supplies ends up in the regular expression below
+    const requested = new Set(layers?.length ? layers : ['combined']);
+    const effectiveLayers = [...ALL_LAYER_NAMES].filter((l) => requested.has(l));
     if (!effectiveLayers.length) return;
+
+    const stationDir = outputPath(station);
+    if (!stationDir) return;
     const includeCombined = effectiveLayers.includes('combined');
     const nonCombined = effectiveLayers.filter((l) => l !== 'combined');
 
@@ -145,7 +158,7 @@ export async function searchMatchingArrowFiles(station: string, dateStart: strin
 
     const pending = new Map<string, Promise<string>>();
     try {
-        const files = readdirSync(ARROW_PATH + station)
+        const files = readdirSync(stationDir)
             .map((fn) => {
                 const m = fn.match(fileMatcher);
                 if (!m) return null;
@@ -234,7 +247,7 @@ function searchTableForH3(fileName: string, table: ArrowTableType, [h3lo, h3hi]:
         resolve(table.get(subIndex + index)?.toJSON() as RowResult);
         return;
     } catch (e) {
-        console.log(fileName, e);
+        console.log('error searching arrow table', fileName, e);
     }
     resolve();
     return;

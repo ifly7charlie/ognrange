@@ -1,5 +1,8 @@
 import {describe, it, expect} from 'vitest';
-import {parseQuery} from '../../lib/api/sanitise';
+import {resolve} from 'path';
+
+import {outputPath, parseQuery} from '../../lib/api/sanitise';
+import {OUTPUT_PATH} from '../../lib/common/config';
 
 const cell = '881f826dddfffff';
 
@@ -43,4 +46,17 @@ describe('parseQuery', () => {
         it('is true for 1', () => expect(parseQuery({lockedH3: '1'}).query?.locked).toBe(true));
         it('is false for 0', () => expect(parseQuery({lockedH3: '0'}).query?.locked).toBe(false));
     });
+});
+
+describe('outputPath', () => {
+    const root = resolve(OUTPUT_PATH);
+
+    it('resolves a station directory', () => expect(outputPath('LFLE')).toBe(resolve(root, 'LFLE')));
+    it('resolves a file in a station directory', () => expect(outputPath('LFLE', 'LFLE.day.2026-03-12.json')).toBe(resolve(root, 'LFLE', 'LFLE.day.2026-03-12.json')));
+    it('resolves a relative file name', () => expect(outputPath('global/global.year.2026.arrow.gz')).toBe(resolve(root, 'global', 'global.year.2026.arrow.gz')));
+    it('rejects the output directory itself', () => expect(outputPath('')).toBeNull());
+    it('rejects a parent directory', () => expect(outputPath('..')).toBeNull());
+    it('rejects traversal out and back', () => expect(outputPath('LFLE', '../../etc/passwd')).toBeNull());
+    it('rejects an absolute path', () => expect(outputPath('/etc/passwd')).toBeNull());
+    it('rejects a sibling sharing the prefix', () => expect(outputPath('../' + root.split('/').pop() + '-other/x')).toBeNull());
 });

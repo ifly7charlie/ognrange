@@ -1,9 +1,9 @@
 import {readdirSync, readFileSync, realpathSync} from 'fs';
 import {join} from 'path';
 
-import {OUTPUT_PATH, ROLLUP_PERIOD_MINUTES} from '../../../../lib/common/config';
+import {ROLLUP_PERIOD_MINUTES} from '../../../../lib/common/config';
 import {dateBounds} from '../../../../lib/common/datebounds';
-import {sanitiseQuery} from '../../../../lib/api/sanitise';
+import {outputPath, sanitiseQuery} from '../../../../lib/api/sanitise';
 
 interface StationJson {
     id?: number;
@@ -73,8 +73,11 @@ function isLatestFile(stationDir: string, stationName: string, file: string): bo
     }
 }
 
-function readStationFile(filePath: string): StationJson | null {
+/** Read a station JSON file, named relative to the output directory */
+function readStationFile(stationName: string, fileName: string): StationJson | null {
     try {
+        const filePath = outputPath(stationName, fileName);
+        if (!filePath) return null;
         const raw = readFileSync(filePath, 'utf-8');
         return JSON.parse(raw);
     } catch {
@@ -236,7 +239,11 @@ export default async function handler(req, res) {
     if (!query) return;
     const {station: stationName, dateStart, dateEnd, file} = query;
 
-    const stationDir = join(OUTPUT_PATH, stationName);
+    const stationDir = outputPath(stationName);
+    if (!stationDir) {
+        res.status(400).json({error: 'invalid station name'});
+        return;
+    }
 
     // Determine which file to look up — prefer explicit file param, fall back to dateStart
     const fileParam = file || dateStart;
@@ -244,7 +251,7 @@ export default async function handler(req, res) {
     if (!dateStart || dateStart === dateEnd) {
         if (fileParam && !isLatestFile(stationDir, stationName, fileParam)) {
             // Historical period — return only the dated file data (no station metadata)
-            const datedData = readStationFile(join(stationDir, `${stationName}.${fileParam}.json`));
+            const datedData = readStationFile(stationName, `${stationName}.${fileParam}.json`);
             // Expiry and outage state as of that period are meaningless now
             if (datedData) {
                 delete datedData.expiresAt;
@@ -259,7 +266,7 @@ export default async function handler(req, res) {
         }
 
         // Latest/current period — return full station metadata
-        const latestData = readStationFile(join(stationDir, `${stationName}.json`));
+        const latestData = readStationFile(stationName, `${stationName}.json`);
         res.setHeader('Cache-Control', `public, max-age=${ROLLUP_PERIOD_MINUTES * 60}, s-maxage=${ROLLUP_PERIOD_MINUTES * 60}, stale-while-revalidate=300`);
         res.status(200).json(latestData ?? {});
         return;
@@ -292,7 +299,7 @@ export default async function handler(req, res) {
 
     const allData: {date: string; data: StationJson}[] = [];
     for (const day of dailyFiles) {
-        const data = readStationFile(join(stationDir, day.file));
+        const data = readStationFile(stationName, day.file);
         if (data) {
             allData.push({date: day.date, data});
         }

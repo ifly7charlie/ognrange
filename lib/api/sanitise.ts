@@ -10,7 +10,9 @@
 
 import type {NextApiRequest, NextApiResponse} from 'next';
 import {isValidCell} from 'h3-js';
+import {resolve, sep} from 'path';
 
+import {OUTPUT_PATH} from '../common/config';
 import {ALL_LAYER_NAMES} from '../common/layers';
 
 // Same character set aprs-server accepts for a station name
@@ -77,6 +79,21 @@ export function parseQuery(raw: RawQuery, required: RequiredParams = {}): {query
     const locked = !!parseInt(lockedParam || '0');
 
     return {query: {station, h3, ...periods, layers, locked}};
+}
+
+/**
+ * Path of something below the output directory, or null if the segments would
+ * land outside it (or on the directory itself). parseQuery already rejects any
+ * value that could do that - this is the same guarantee at the point of use,
+ * so the fs calls don't depend on every caller having validated first
+ */
+export function outputPath(...segments: string[]): string | null {
+    const root = resolve(OUTPUT_PATH);
+    const path = resolve(root, ...segments);
+    if (!path.startsWith(root + sep)) {
+        return null;
+    }
+    return path;
 }
 
 /** Parse req.query for a handler, sending a 400 and returning null if it is invalid */

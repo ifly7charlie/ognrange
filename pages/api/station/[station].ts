@@ -2,9 +2,9 @@
 // Find list of available arrow files for a station
 //
 
-import {ARROW_PATH, ROLLUP_PERIOD_MINUTES} from '../../../lib/common/config';
+import {ROLLUP_PERIOD_MINUTES} from '../../../lib/common/config';
 import {Layer, shouldProduceOutput} from '../../../lib/common/layers';
-import {sanitiseQuery} from '../../../lib/api/sanitise';
+import {outputPath, sanitiseQuery} from '../../../lib/api/sanitise';
 
 import {readdirSync} from 'fs';
 
@@ -16,9 +16,15 @@ export default async function getH3Details(req, res) {
     if (!query) return;
     const stationName = query.station;
 
+    const stationDir = outputPath(stationName);
+    if (!stationDir) {
+        res.status(400).json({error: 'invalid station name'});
+        return;
+    }
+
     let fileNames: string[];
     try {
-        fileNames = readdirSync(ARROW_PATH + stationName);
+        fileNames = readdirSync(stationDir);
     } catch {
         res.status(404).json({error: 'unknown station'});
         return;
