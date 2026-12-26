@@ -6,7 +6,7 @@
 
 ######## builders
 # glibc (debian) so node_modules match the distroless runtime
-FROM node:26-trixie@sha256:e18c3ccdf7d71619990b0e85639f506e2028a95410999cab24cc373cbd10e0ac AS build-image
+FROM node:26-trixie@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21 AS build-image
 WORKDIR /ognrange
 COPY ./package.json ./
 COPY ./package-lock.json ./
@@ -26,7 +26,7 @@ COPY ./lib/react ./lib/react
 # build cache isn't needed at runtime
 RUN npx --no-install next build && rm -rf .next/cache
 
-FROM rust:1-alpine@sha256:b1d5dd5a22a09404d3e798c0cf051b689077360374eb505fa5bb93c479693d87 AS aprs-build-image
+FROM rust:1-alpine@sha256:1906bb6dd3d6de828a5b0707f06fb35c1f1de4e79c3bceb0193df54e7caa6d32 AS aprs-build-image
 RUN apk add --no-cache musl-dev
 WORKDIR /aprs-server
 COPY ./aprs-server/Cargo.toml ./aprs-server/Cargo.lock ./
@@ -90,7 +90,7 @@ WORKDIR /ognrange
 COPY --from=aprs-build-image /aprs-server/target/release/aprs-server ./aprs-server
 CMD ["/ognrange/aprs-server"]
 
-FROM httpd:2.4-alpine@sha256:32bd0639bcc4917ef1fd9363a1d9dd2dd9c498565118b062a10d51e43a5c3a24 AS apache
+FROM httpd:2.4-alpine@sha256:5f1037c652aeef1cba075073b478cccb3427c3926acf939f838f3eba33425b34 AS apache
 HEALTHCHECK --interval=10s --retries=5 CMD wget --no-verbose --tries=1 --spider http://apache:8000/ || exit 1
 RUN mkdir -p /ognrange/data
 EXPOSE 8443
